@@ -64,6 +64,9 @@ class DesaWisataApp extends StatelessWidget {
       dialogTheme: DialogThemeData(
         backgroundColor: warna.surfaceContainerLowest,
       ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: warna.surfaceContainerLowest,
+      ),
       inputDecorationTheme: InputDecorationThemeData(
         border: OutlineInputBorder(borderRadius: sudut),
         contentPadding: const EdgeInsets.symmetric(
