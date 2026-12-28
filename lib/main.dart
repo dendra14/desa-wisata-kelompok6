@@ -1,25 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'controllers/wisata_controller.dart';
-import 'models/wisata_models.dart';
+import 'pages/booking_page.dart';
+import 'pages/paket_sesi_page.dart';
+import 'pages/pemandu_ulasan_page.dart';
+import 'widgets/komponen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final controller = WisataController()..load();
+  final controller = WisataController();
+  await controller.load();
   runApp(DesaWisataApp(controller: controller));
-}
-
-// Pesan baru langsung menggantikan pesan lama, tidak antre
-void tampilkanPesan(BuildContext context, String pesan, {bool error = false}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(pesan),
-        backgroundColor: error ? Colors.red : null,
-      ),
-    );
 }
 
 class DesaWisataApp extends StatelessWidget {
@@ -29,10 +21,65 @@ class DesaWisataApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Desa Wisata Kelompok 6',
+      title: 'Desa Wisata - Kelompok 6',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      theme: _tema(),
+      // Kalender dan tombol bawaan Flutter ikut berbahasa Indonesia
+      locale: const Locale('id'),
+      supportedLocales: const [Locale('id')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: MainShellPage(controller: controller),
+    );
+  }
+
+  ThemeData _tema() {
+    final warna = ColorScheme.fromSeed(seedColor: const Color(0xFF1B6B4A));
+    final dasar = ThemeData(
+      colorScheme: warna,
+      fontFamily: 'PlusJakartaSans',
+      // Font ini sudah renggang, jadi jarak huruf bawaan dihilangkan
+      typography: Typography.material2021(
+        colorScheme: warna,
+        englishLike: Typography.englishLike2021.apply(letterSpacingFactor: 0),
+      ),
+      scaffoldBackgroundColor: warna.surfaceContainerLow,
+    );
+    final sudut = BorderRadius.circular(12);
+    const ukuranTombol = Size(64, 48);
+
+    return dasar.copyWith(
+      appBarTheme: AppBarThemeData(
+        backgroundColor: warna.primary,
+        foregroundColor: warna.onPrimary,
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: warna.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: warna.outlineVariant),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: warna.surfaceContainerLowest,
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        border: OutlineInputBorder(borderRadius: sudut),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: ukuranTombol,
+          shape: RoundedRectangleBorder(borderRadius: sudut),
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 }
@@ -46,630 +93,115 @@ class MainShellPage extends StatefulWidget {
 }
 
 class _MainShellPageState extends State<MainShellPage> {
+  static const _menu = [
+    (ikon: Icons.map_outlined, ikonAktif: Icons.map, label: 'Paket & Sesi'),
+    (
+      ikon: Icons.confirmation_number_outlined,
+      ikonAktif: Icons.confirmation_number,
+      label: 'Booking',
+    ),
+    (
+      ikon: Icons.person_pin_outlined,
+      ikonAktif: Icons.person_pin,
+      label: 'Pemandu & Ulasan',
+    ),
+  ];
+
+  // Kunci ini menjaga isian formulir tetap ada saat ukuran layar berubah
+  final _kunciHalaman = GlobalKey();
   int _tabIndex = 0;
 
+  void _pindahTab(int i) => setState(() => _tabIndex = i);
+
+  Future<void> _reset() async {
+    final yakin = await konfirmasi(
+      context,
+      judul: 'Kembali ke data contoh?',
+      isi: const Text(
+        'Semua paket, sesi, booking, pemandu, dan ulasan yang sudah diisi '
+        'akan dihapus.',
+      ),
+      tombolSetuju: 'Ya, reset',
+    );
+    if (!yakin) return;
+    await widget.controller.resetSemuaData();
+    if (mounted) tampilkanPesan(context, 'Data kembali ke data contoh');
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    final layarLebar = MediaQuery.sizeOf(context).width >= 900;
+
+    // Isi tab dibuat di dalam builder supaya ikut diperbarui
+    // setiap kali data di controller berubah
+    final halaman = ListenableBuilder(
+      key: _kunciHalaman,
       listenable: widget.controller,
-      builder: (context, _) {
-        // Dibuat di dalam builder supaya isi tab ikut diperbarui
-        // setiap kali data di controller berubah
-        final pages = [
-          PaketSesiTab(controller: widget.controller),
-          BookingTab(controller: widget.controller),
-          PemanduUlasanTab(controller: widget.controller),
-        ];
-
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Desa Wisata - Kelompok 6'),
-            actions: [
-              IconButton(
-                tooltip: 'Reset Data Demo',
-                icon: const Icon(Icons.refresh),
-                onPressed: widget.controller.resetSemuaData,
-              ),
-            ],
-          ),
-          body: pages[_tabIndex],
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tabIndex,
-            onDestinationSelected: (i) => setState(() => _tabIndex = i),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: 'Paket & Sesi',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.confirmation_number_outlined),
-                selectedIcon: Icon(Icons.confirmation_number),
-                label: 'Booking',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_pin_outlined),
-                selectedIcon: Icon(Icons.person_pin),
-                label: 'Pemandu & Ulasan',
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-// ==================== TAB 1: MODUL PAKET & SESI ====================
-class PaketSesiTab extends StatefulWidget {
-  const PaketSesiTab({super.key, required this.controller});
-  final WisataController controller;
-
-  @override
-  State<PaketSesiTab> createState() => _PaketSesiTabState();
-}
-
-class _PaketSesiTabState extends State<PaketSesiTab> {
-  final _namaPaketCtrl = TextEditingController();
-  final _hargaCtrl = TextEditingController(text: '250000');
-  final _durasiCtrl = TextEditingController(text: '120');
-  String? _selectedPaketId;
-  int _jamMulai = 8;
-
-  @override
-  void dispose() {
-    _namaPaketCtrl.dispose();
-    _hargaCtrl.dispose();
-    _durasiCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pakets = widget.controller.paketList;
-    if ((_selectedPaketId == null ||
-            !pakets.any((p) => p.id == _selectedPaketId)) &&
-        pakets.isNotEmpty) {
-      _selectedPaketId = pakets.first.id;
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          '1. Tambah Paket Tur',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _namaPaketCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Nama Paket Tur',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _hargaCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Harga (Rp)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _durasiCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Durasi (menit)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        FilledButton(
-          onPressed: () async {
-            final err = await widget.controller.tambahPaket(
-              namaPaket: _namaPaketCtrl.text,
-              hargaDewasa: int.tryParse(_hargaCtrl.text) ?? 0,
-              durasiMenit: int.tryParse(_durasiCtrl.text) ?? 0,
-            );
-            if (!context.mounted) return;
-            if (err != null) {
-              tampilkanPesan(context, err, error: true);
-            } else {
-              _namaPaketCtrl.clear();
-              tampilkanPesan(context, 'Paket berhasil disimpan!');
-            }
-          },
-          child: const Text('Simpan Paket Tur'),
-        ),
-        const Divider(height: 28),
-        const Text(
-          '2. Buka Sesi Tur Baru (Kuota Otomatis 20)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        const SizedBox(height: 8),
-        if (pakets.isNotEmpty) ...[
-          DropdownButtonFormField<String>(
-            initialValue: _selectedPaketId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Pilih Paket',
-              border: OutlineInputBorder(),
-            ),
-            items: pakets
-                .map(
-                  (p) => DropdownMenuItem(
-                    value: p.id,
-                    child: Text(
-                      '${p.namaPaket} (Rp${p.hargaDewasa})',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => _selectedPaketId = v),
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: _jamMulai,
-            decoration: const InputDecoration(
-              labelText: 'Jam Mulai Sesi',
-              border: OutlineInputBorder(),
-            ),
-            items: [7, 8, 9, 10, 11, 13, 14, 15, 16]
-                .map(
-                  (j) => DropdownMenuItem(
-                    value: j,
-                    child: Text('${j.toString().padLeft(2, '0')}:00'),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => _jamMulai = v ?? 8),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.tonal(
-            onPressed: () async {
-              final pkt = pakets.firstWhere((p) => p.id == _selectedPaketId);
-              final err = await widget.controller.tambahSesi(
-                paket: pkt,
-                tanggal: DateTime.now().add(const Duration(days: 4)),
-                jamMulai: _jamMulai,
-                menitMulai: 0,
-              );
-              if (!context.mounted) return;
-              tampilkanPesan(
-                context,
-                err ?? 'Sesi berhasil ditambahkan!',
-                error: err != null,
-              );
-            },
-            child: const Text('Tambah Sesi (Kuota 20)'),
-          ),
-        ],
-        const Divider(height: 28),
-        const Text(
-          'Daftar Sesi Tersedia:',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        ...widget.controller.sesiList.map(
-          (s) => Card(
-            child: ListTile(
-              title: Text('${s.namaPaket} (${s.labelJam})'),
-              subtitle: Text(
-                'Tgl: ${s.labelTanggal} • Rp${s.hargaDewasa}\nPemandu: ${widget.controller.namaPemanduById(s.pemanduId)}',
-              ),
-              trailing: Chip(
-                label: Text('Kuota: ${s.sisaKuota}/${s.kuotaMaks}'),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ==================== TAB 2: MODUL BOOKING & REFUND ====================
-class BookingTab extends StatefulWidget {
-  const BookingTab({super.key, required this.controller});
-  final WisataController controller;
-
-  @override
-  State<BookingTab> createState() => _BookingTabState();
-}
-
-class _BookingTabState extends State<BookingTab> {
-  final _namaCtrl = TextEditingController();
-  final _dewasaCtrl = TextEditingController(text: '4');
-  final _anakCtrl = TextEditingController(text: '0');
-  String? _selectedSesiId;
-
-  @override
-  void dispose() {
-    _namaCtrl.dispose();
-    _dewasaCtrl.dispose();
-    _anakCtrl.dispose();
-    super.dispose();
-  }
-
-  int get _dewasa => int.tryParse(_dewasaCtrl.text) ?? 0;
-  int get _anak => int.tryParse(_anakCtrl.text) ?? 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final sesiList = widget.controller.sesiList;
-    if ((_selectedSesiId == null ||
-            !sesiList.any((s) => s.id == _selectedSesiId)) &&
-        sesiList.isNotEmpty) {
-      _selectedSesiId = sesiList.first.id;
-    }
-
-    final sesiAktif = sesiList.isEmpty
-        ? null
-        : sesiList.firstWhere((s) => s.id == _selectedSesiId);
-
-    final estimasi = sesiAktif == null
-        ? 0
-        : widget.controller.hitungTotalBayar(
-            hargaDewasa: sesiAktif.hargaDewasa,
-            dewasa: _dewasa,
-            anak: _anak,
-          );
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (sesiList.isNotEmpty)
-          DropdownButtonFormField<String>(
-            initialValue: _selectedSesiId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Pilih Sesi Tur',
-              border: OutlineInputBorder(),
-            ),
-            items: sesiList
-                .map(
-                  (s) => DropdownMenuItem(
-                    value: s.id,
-                    child: Text(
-                      '${s.labelJam} • Sisa: ${s.sisaKuota} • ${s.namaPaket}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => _selectedSesiId = v),
-          ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _namaCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Nama Wisatawan / Pemesan',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _dewasaCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Dewasa (100%)',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _anakCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Anak < 12 th (50%)',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'Total Bayar: Rp$estimasi ${(_dewasa + _anak) >= 10 ? "(Diskon Rombongan 10%)" : ""}',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        const SizedBox(height: 10),
-        FilledButton(
-          onPressed: () async {
-            if (_selectedSesiId == null) return;
-            final err = await widget.controller.buatBooking(
-              sesiId: _selectedSesiId!,
-              namaPemesan: _namaCtrl.text,
-              dewasa: _dewasa,
-              anak: _anak,
-            );
-            if (!context.mounted) return;
-            if (err != null) {
-              tampilkanPesan(context, err, error: true);
-            } else {
-              _namaCtrl.clear();
-              tampilkanPesan(context, 'Booking berhasil!');
-            }
-          },
-          child: const Text('Konfirmasi Booking'),
-        ),
-        const Divider(height: 28),
-        const Text(
-          'Riwayat Booking & Pembatalan:',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        ...widget.controller.bookingList.map(
-          (b) => Card(
-            child: ListTile(
-              title: Text('${b.namaPemesan} (${b.totalPeserta} org)'),
-              subtitle: Text(
-                b.status == 'AKTIF'
-                    ? 'Total: Rp${b.totalBayar} • AKTIF'
-                    : 'BATAL • Refund ${b.persenRefund}% (Rp${b.nominalRefund})',
-              ),
-              trailing: b.status == 'AKTIF'
-                  ? TextButton(
-                      onPressed: () => _bukaDialogRefund(context, b),
-                      child: const Text('Batalkan'),
-                    )
-                  : const Icon(Icons.cancel, color: Colors.red),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _bukaDialogRefund(BuildContext context, Booking item) async {
-    final hari = await showDialog<int>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Simulasi Waktu Pembatalan'),
+      builder: (context, _) => IndexedStack(
+        index: _tabIndex,
+        sizing: StackFit.expand,
         children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, 3),
-            child: const Text('3 hari atau lebih sebelum tur (Refund 100%)'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, 1),
-            child: const Text('1 - 2 hari sebelum tur (Refund 50%)'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, 0),
-            child: const Text('Hari H tur (Refund 0%)'),
-          ),
+          PaketSesiPage(controller: widget.controller),
+          BookingPage(controller: widget.controller),
+          PemanduUlasanPage(controller: widget.controller),
         ],
       ),
     );
-    if (hari != null) {
-      await widget.controller.batalkanBooking(item.id, hari);
-    }
-  }
-}
 
-// ==================== TAB 3: MODUL PEMANDU & ULASAN ====================
-class PemanduUlasanTab extends StatefulWidget {
-  const PemanduUlasanTab({super.key, required this.controller});
-  final WisataController controller;
-
-  @override
-  State<PemanduUlasanTab> createState() => _PemanduUlasanTabState();
-}
-
-class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
-  String? _selectedSesiId;
-  String? _selectedPemanduId;
-  String? _selectedNamaPaket;
-
-  final _reviewerCtrl = TextEditingController();
-  final _komentarCtrl = TextEditingController();
-  int _rating = 5;
-
-  @override
-  void dispose() {
-    _reviewerCtrl.dispose();
-    _komentarCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final sesiList = widget.controller.sesiList;
-    final pemanduList = widget.controller.pemanduList;
-    // toSet() supaya paket bernama sama tidak muncul dua kali di pilihan
-    final namaPakets = widget.controller.paketList
-        .map((p) => p.namaPaket)
-        .toSet();
-
-    if ((_selectedSesiId == null ||
-            !sesiList.any((s) => s.id == _selectedSesiId)) &&
-        sesiList.isNotEmpty) {
-      _selectedSesiId = sesiList.first.id;
-    }
-    if ((_selectedPemanduId == null ||
-            !pemanduList.any((p) => p.id == _selectedPemanduId)) &&
-        pemanduList.isNotEmpty) {
-      _selectedPemanduId = pemanduList.first.id;
-    }
-    if (!namaPakets.contains(_selectedNamaPaket) && namaPakets.isNotEmpty) {
-      _selectedNamaPaket = namaPakets.first;
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          '1. Penugasan Pemandu (Maks 2 Sesi/Hari & Anti-Bentrok)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+    return Scaffold(
+      appBar: AppBar(
+        leading: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Image.asset('assets/ikon.png'),
         ),
-        const SizedBox(height: 8),
-        if (sesiList.isNotEmpty && pemanduList.isNotEmpty) ...[
-          DropdownButtonFormField<String>(
-            initialValue: _selectedSesiId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Pilih Sesi Tur',
-              border: OutlineInputBorder(),
-            ),
-            items: sesiList
-                .map(
-                  (s) => DropdownMenuItem(
-                    value: s.id,
-                    child: Text(
-                      '${s.labelJam} • ${widget.controller.namaPemanduById(s.pemanduId)}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => _selectedSesiId = v),
+        titleSpacing: 0,
+        title: const Text('Desa Wisata - Kelompok 6'),
+        actions: [
+          IconButton(
+            tooltip: 'Reset Data Demo',
+            icon: const Icon(Icons.refresh),
+            onPressed: _reset,
           ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            initialValue: _selectedPemanduId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Pilih Pemandu Lokal',
-              border: OutlineInputBorder(),
-            ),
-            items: pemanduList
-                .map(
-                  (p) => DropdownMenuItem(
-                    value: p.id,
-                    child: Text(
-                      '${p.nama} (${p.spesialisasi})',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => _selectedPemanduId = v),
-          ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: () async {
-              final err = await widget.controller.tugaskanPemandu(
-                sesiId: _selectedSesiId!,
-                pemanduId: _selectedPemanduId!,
-              );
-              if (!context.mounted) return;
-              tampilkanPesan(
-                context,
-                err ?? 'Pemandu berhasil ditugaskan!',
-                error: err != null,
-              );
-            },
-            child: const Text('Tugaskan Pemandu'),
-          ),
+          const SizedBox(width: 8),
         ],
-        const Divider(height: 28),
-        const Text(
-          '2. Ulasan Wisatawan',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _reviewerCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Nama Wisatawan',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (namaPakets.isNotEmpty) ...[
-          DropdownButtonFormField<String>(
-            initialValue: _selectedNamaPaket,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Paket yang Diulas',
-              border: OutlineInputBorder(),
-            ),
-            items: namaPakets
-                .map(
-                  (nama) => DropdownMenuItem(
-                    value: nama,
-                    child: Text(nama, overflow: TextOverflow.ellipsis),
+      ),
+      // Laptop: menu di samping. HP: menu di bawah.
+      body: layarLebar
+          ? Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _tabIndex,
+                  onDestinationSelected: _pindahTab,
+                  labelType: NavigationRailLabelType.all,
+                  minWidth: 132,
+                  destinations: [
+                    for (final m in _menu)
+                      NavigationRailDestination(
+                        icon: Icon(m.ikon),
+                        selectedIcon: Icon(m.ikonAktif),
+                        label: Text(m.label),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                      ),
+                  ],
+                ),
+                Expanded(child: halaman),
+              ],
+            )
+          : halaman,
+      bottomNavigationBar: layarLebar
+          ? null
+          : NavigationBar(
+              selectedIndex: _tabIndex,
+              onDestinationSelected: _pindahTab,
+              destinations: [
+                for (final m in _menu)
+                  NavigationDestination(
+                    icon: Icon(m.ikon),
+                    selectedIcon: Icon(m.ikonAktif),
+                    label: m.label,
                   ),
-                )
-                .toList(),
-            onChanged: (v) => setState(() => _selectedNamaPaket = v),
-          ),
-          const SizedBox(height: 8),
-        ],
-        DropdownButtonFormField<int>(
-          initialValue: _rating,
-          decoration: const InputDecoration(
-            labelText: 'Rating (1 - 5 Bintang)',
-            border: OutlineInputBorder(),
-          ),
-          items: [5, 4, 3, 2, 1]
-              .map((r) => DropdownMenuItem(value: r, child: Text('$r Bintang')))
-              .toList(),
-          onChanged: (v) => setState(() => _rating = v ?? 5),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _komentarCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Komentar Pengalaman Tur',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        FilledButton.tonal(
-          onPressed: () async {
-            final err = await widget.controller.tambahUlasan(
-              namaWisatawan: _reviewerCtrl.text,
-              namaPaket: _selectedNamaPaket ?? 'Paket Tur Desa Wisata',
-              rating: _rating,
-              komentar: _komentarCtrl.text,
-            );
-            if (!context.mounted) return;
-            if (err != null) {
-              tampilkanPesan(context, err, error: true);
-            } else {
-              _reviewerCtrl.clear();
-              _komentarCtrl.clear();
-              tampilkanPesan(context, 'Ulasan berhasil dikirim!');
-            }
-          },
-          child: const Text('Kirim Ulasan'),
-        ),
-        const SizedBox(height: 12),
-        ...widget.controller.ulasanList.map(
-          (u) => Card(
-            child: ListTile(
-              leading: CircleAvatar(child: Text('${u.rating}★')),
-              title: Text(u.namaWisatawan),
-              subtitle: Text('${u.namaPaket}\n"${u.komentar}"'),
+              ],
             ),
-          ),
-        ),
-      ],
     );
   }
 }

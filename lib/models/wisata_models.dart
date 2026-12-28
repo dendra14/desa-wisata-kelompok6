@@ -1,3 +1,5 @@
+import '../utils/format.dart';
+
 class PaketTur {
   const PaketTur({
     required this.id,
@@ -52,8 +54,10 @@ class SesiTur {
   final int sisaKuota;
   final String? pemanduId;
 
-  String get labelJam => '${_fmt(jamMulaiMenit)} - ${_fmt(jamSelesaiMenit)}';
-  String get labelTanggal => '${tanggal.day}/${tanggal.month}/${tanggal.year}';
+  String get labelJam =>
+      '${formatJam(jamMulaiMenit)} - ${formatJam(jamSelesaiMenit)}';
+  String get labelTanggal => formatTanggal(tanggal);
+  String get labelTanggalJam => '${formatTanggalPendek(tanggal)} • $labelJam';
 
   // Tanggal sesi digabung dengan jam mulainya
   DateTime get waktuMulai => DateTime(
@@ -64,11 +68,14 @@ class SesiTur {
     jamMulaiMenit % 60,
   );
 
-  static String _fmt(int totalMenit) {
-    final j = (totalMenit ~/ 60).toString().padLeft(2, '0');
-    final m = (totalMenit % 60).toString().padLeft(2, '0');
-    return '$j:$m';
-  }
+  // Selisih tanggal kalender, jamnya diabaikan. Hari H = 0, besok = 1.
+  // Pakai UTC supaya setiap hari pasti dihitung 24 jam.
+  int hariMenujuTur(DateTime sekarang) =>
+      DateTime.utc(tanggal.year, tanggal.month, tanggal.day)
+          .difference(DateTime.utc(sekarang.year, sekarang.month, sekarang.day))
+          .inDays;
+
+  bool sudahMulai(DateTime sekarang) => !waktuMulai.isAfter(sekarang);
 
   SesiTur copyWith({
     int? sisaKuota,
@@ -114,6 +121,20 @@ class SesiTur {
     sisaKuota: (json['sisaKuota'] as int?) ?? 20,
     pemanduId: json['pemanduId'] as String?,
   );
+}
+
+class RincianHarga {
+  const RincianHarga({
+    required this.biayaDewasa,
+    required this.biayaAnak,
+    required this.diskon,
+  });
+
+  final int biayaDewasa;
+  final int biayaAnak;
+  final int diskon;
+
+  int get total => biayaDewasa + biayaAnak - diskon;
 }
 
 class Booking {

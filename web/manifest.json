@@ -1,12 +1,12 @@
 {
-    "name": "desa_wisata_app",
-    "short_name": "desa_wisata_app",
+    "name": "Desa Wisata - Kelompok 6",
+    "short_name": "Desa Wisata",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#EFF5EF",
+    "theme_color": "#1B6B4A",
+    "description": "Aplikasi booking tur dan jadwal pemandu desa wisata.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
