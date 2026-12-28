@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'controllers/wisata_controller.dart';
 import 'models/wisata_models.dart';
@@ -7,6 +8,18 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final controller = WisataController()..load();
   runApp(DesaWisataApp(controller: controller));
+}
+
+// Pesan baru langsung menggantikan pesan lama, tidak antre
+void tampilkanPesan(BuildContext context, String pesan, {bool error = false}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(pesan),
+        backgroundColor: error ? Colors.red : null,
+      ),
+    );
 }
 
 class DesaWisataApp extends StatelessWidget {
@@ -37,15 +50,17 @@ class _MainShellPageState extends State<MainShellPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      PaketSesiTab(controller: widget.controller),
-      BookingTab(controller: widget.controller),
-      PemanduUlasanTab(controller: widget.controller),
-    ];
-
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
+        // Dibuat di dalam builder supaya isi tab ikut diperbarui
+        // setiap kali data di controller berubah
+        final pages = [
+          PaketSesiTab(controller: widget.controller),
+          BookingTab(controller: widget.controller),
+          PemanduUlasanTab(controller: widget.controller),
+        ];
+
         return Scaffold(
           appBar: AppBar(
             title: const Text('Desa Wisata - Kelompok 6'),
@@ -102,9 +117,19 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
   int _jamMulai = 8;
 
   @override
+  void dispose() {
+    _namaPaketCtrl.dispose();
+    _hargaCtrl.dispose();
+    _durasiCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pakets = widget.controller.paketList;
-    if (_selectedPaketId == null && pakets.isNotEmpty) {
+    if ((_selectedPaketId == null ||
+            !pakets.any((p) => p.id == _selectedPaketId)) &&
+        pakets.isNotEmpty) {
       _selectedPaketId = pakets.first.id;
     }
 
@@ -130,6 +155,7 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
               child: TextField(
                 controller: _hargaCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Harga (Rp)',
                   border: OutlineInputBorder(),
@@ -141,6 +167,7 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
               child: TextField(
                 controller: _durasiCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Durasi (menit)',
                   border: OutlineInputBorder(),
@@ -152,13 +179,18 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
         const SizedBox(height: 8),
         FilledButton(
           onPressed: () async {
-            if (_namaPaketCtrl.text.trim().isEmpty) return;
-            await widget.controller.tambahPaket(
+            final err = await widget.controller.tambahPaket(
               namaPaket: _namaPaketCtrl.text,
-              hargaDewasa: int.tryParse(_hargaCtrl.text) ?? 250000,
-              durasiMenit: int.tryParse(_durasiCtrl.text) ?? 120,
+              hargaDewasa: int.tryParse(_hargaCtrl.text) ?? 0,
+              durasiMenit: int.tryParse(_durasiCtrl.text) ?? 0,
             );
-            _namaPaketCtrl.clear();
+            if (!context.mounted) return;
+            if (err != null) {
+              tampilkanPesan(context, err, error: true);
+            } else {
+              _namaPaketCtrl.clear();
+              tampilkanPesan(context, 'Paket berhasil disimpan!');
+            }
           },
           child: const Text('Simpan Paket Tur'),
         ),
@@ -171,6 +203,7 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
         if (pakets.isNotEmpty) ...[
           DropdownButtonFormField<String>(
             initialValue: _selectedPaketId,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Pilih Paket',
               border: OutlineInputBorder(),
@@ -179,7 +212,10 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
                 .map(
                   (p) => DropdownMenuItem(
                     value: p.id,
-                    child: Text('${p.namaPaket} (Rp${p.hargaDewasa})'),
+                    child: Text(
+                      '${p.namaPaket} (Rp${p.hargaDewasa})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 )
                 .toList(),
@@ -206,11 +242,17 @@ class _PaketSesiTabState extends State<PaketSesiTab> {
           FilledButton.tonal(
             onPressed: () async {
               final pkt = pakets.firstWhere((p) => p.id == _selectedPaketId);
-              await widget.controller.tambahSesi(
+              final err = await widget.controller.tambahSesi(
                 paket: pkt,
                 tanggal: DateTime.now().add(const Duration(days: 4)),
                 jamMulai: _jamMulai,
                 menitMulai: 0,
+              );
+              if (!context.mounted) return;
+              tampilkanPesan(
+                context,
+                err ?? 'Sesi berhasil ditambahkan!',
+                error: err != null,
               );
             },
             child: const Text('Tambah Sesi (Kuota 20)'),
@@ -255,6 +297,14 @@ class _BookingTabState extends State<BookingTab> {
   final _anakCtrl = TextEditingController(text: '0');
   String? _selectedSesiId;
 
+  @override
+  void dispose() {
+    _namaCtrl.dispose();
+    _dewasaCtrl.dispose();
+    _anakCtrl.dispose();
+    super.dispose();
+  }
+
   int get _dewasa => int.tryParse(_dewasaCtrl.text) ?? 0;
   int get _anak => int.tryParse(_anakCtrl.text) ?? 0;
 
@@ -285,6 +335,7 @@ class _BookingTabState extends State<BookingTab> {
         if (sesiList.isNotEmpty)
           DropdownButtonFormField<String>(
             initialValue: _selectedSesiId,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Pilih Sesi Tur',
               border: OutlineInputBorder(),
@@ -294,7 +345,8 @@ class _BookingTabState extends State<BookingTab> {
                   (s) => DropdownMenuItem(
                     value: s.id,
                     child: Text(
-                      '${s.namaPaket} (${s.labelJam}) - Sisa: ${s.sisaKuota}',
+                      '${s.labelJam} • Sisa: ${s.sisaKuota} • ${s.namaPaket}',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 )
@@ -316,6 +368,7 @@ class _BookingTabState extends State<BookingTab> {
               child: TextField(
                 controller: _dewasaCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Dewasa (100%)',
                   border: OutlineInputBorder(),
@@ -328,6 +381,7 @@ class _BookingTabState extends State<BookingTab> {
               child: TextField(
                 controller: _anakCtrl,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
                   labelText: 'Anak < 12 th (50%)',
                   border: OutlineInputBorder(),
@@ -354,14 +408,10 @@ class _BookingTabState extends State<BookingTab> {
             );
             if (!context.mounted) return;
             if (err != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(err), backgroundColor: Colors.red),
-              );
+              tampilkanPesan(context, err, error: true);
             } else {
               _namaCtrl.clear();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Booking berhasil!')),
-              );
+              tampilkanPesan(context, 'Booking berhasil!');
             }
           },
           child: const Text('Konfirmasi Booking'),
@@ -433,15 +483,27 @@ class PemanduUlasanTab extends StatefulWidget {
 class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
   String? _selectedSesiId;
   String? _selectedPemanduId;
+  String? _selectedNamaPaket;
 
   final _reviewerCtrl = TextEditingController();
   final _komentarCtrl = TextEditingController();
   int _rating = 5;
 
   @override
+  void dispose() {
+    _reviewerCtrl.dispose();
+    _komentarCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sesiList = widget.controller.sesiList;
     final pemanduList = widget.controller.pemanduList;
+    // toSet() supaya paket bernama sama tidak muncul dua kali di pilihan
+    final namaPakets = widget.controller.paketList
+        .map((p) => p.namaPaket)
+        .toSet();
 
     if ((_selectedSesiId == null ||
             !sesiList.any((s) => s.id == _selectedSesiId)) &&
@@ -452,6 +514,9 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
             !pemanduList.any((p) => p.id == _selectedPemanduId)) &&
         pemanduList.isNotEmpty) {
       _selectedPemanduId = pemanduList.first.id;
+    }
+    if (!namaPakets.contains(_selectedNamaPaket) && namaPakets.isNotEmpty) {
+      _selectedNamaPaket = namaPakets.first;
     }
 
     return ListView(
@@ -465,6 +530,7 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
         if (sesiList.isNotEmpty && pemanduList.isNotEmpty) ...[
           DropdownButtonFormField<String>(
             initialValue: _selectedSesiId,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Pilih Sesi Tur',
               border: OutlineInputBorder(),
@@ -475,6 +541,7 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
                     value: s.id,
                     child: Text(
                       '${s.labelJam} • ${widget.controller.namaPemanduById(s.pemanduId)}',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 )
@@ -484,6 +551,7 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _selectedPemanduId,
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Pilih Pemandu Lokal',
               border: OutlineInputBorder(),
@@ -492,7 +560,10 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
                 .map(
                   (p) => DropdownMenuItem(
                     value: p.id,
-                    child: Text('${p.nama} (${p.spesialisasi})'),
+                    child: Text(
+                      '${p.nama} (${p.spesialisasi})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 )
                 .toList(),
@@ -506,15 +577,11 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
                 pemanduId: _selectedPemanduId!,
               );
               if (!context.mounted) return;
-              if (err != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(err), backgroundColor: Colors.red),
-                );
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Pemandu berhasil ditugaskan!')),
-                );
-              }
+              tampilkanPesan(
+                context,
+                err ?? 'Pemandu berhasil ditugaskan!',
+                error: err != null,
+              );
             },
             child: const Text('Tugaskan Pemandu'),
           ),
@@ -533,6 +600,26 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
           ),
         ),
         const SizedBox(height: 8),
+        if (namaPakets.isNotEmpty) ...[
+          DropdownButtonFormField<String>(
+            initialValue: _selectedNamaPaket,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Paket yang Diulas',
+              border: OutlineInputBorder(),
+            ),
+            items: namaPakets
+                .map(
+                  (nama) => DropdownMenuItem(
+                    value: nama,
+                    child: Text(nama, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) => setState(() => _selectedNamaPaket = v),
+          ),
+          const SizedBox(height: 8),
+        ],
         DropdownButtonFormField<int>(
           initialValue: _rating,
           decoration: const InputDecoration(
@@ -555,18 +642,20 @@ class _PemanduUlasanTabState extends State<PemanduUlasanTab> {
         const SizedBox(height: 8),
         FilledButton.tonal(
           onPressed: () async {
-            if (_reviewerCtrl.text.trim().isEmpty) return;
-            final namaPaket = widget.controller.paketList.isNotEmpty
-                ? widget.controller.paketList.first.namaPaket
-                : 'Paket Tur Desa Wisata';
-            await widget.controller.tambahUlasan(
+            final err = await widget.controller.tambahUlasan(
               namaWisatawan: _reviewerCtrl.text,
-              namaPaket: namaPaket,
+              namaPaket: _selectedNamaPaket ?? 'Paket Tur Desa Wisata',
               rating: _rating,
               komentar: _komentarCtrl.text,
             );
-            _reviewerCtrl.clear();
-            _komentarCtrl.clear();
+            if (!context.mounted) return;
+            if (err != null) {
+              tampilkanPesan(context, err, error: true);
+            } else {
+              _reviewerCtrl.clear();
+              _komentarCtrl.clear();
+              tampilkanPesan(context, 'Ulasan berhasil dikirim!');
+            }
           },
           child: const Text('Kirim Ulasan'),
         ),

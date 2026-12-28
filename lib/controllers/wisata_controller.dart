@@ -127,11 +127,15 @@ class WisataController extends ChangeNotifier {
   }
 
   // ==================== MODUL 1: PAKET & SESI ====================
-  Future<void> tambahPaket({
+  Future<String?> tambahPaket({
     required String namaPaket,
     required int hargaDewasa,
     required int durasiMenit,
   }) async {
+    if (namaPaket.trim().isEmpty) return 'Nama paket wajib diisi';
+    if (hargaDewasa <= 0) return 'Harga paket harus lebih dari 0';
+    if (durasiMenit <= 0) return 'Durasi paket harus lebih dari 0 menit';
+
     _paketList.add(
       PaketTur(
         id: _genId('pkt'),
@@ -141,9 +145,10 @@ class WisataController extends ChangeNotifier {
       ),
     );
     await _simpan();
+    return null;
   }
 
-  Future<void> tambahSesi({
+  Future<String?> tambahSesi({
     required PaketTur paket,
     required DateTime tanggal,
     required int jamMulai,
@@ -151,6 +156,10 @@ class WisataController extends ChangeNotifier {
   }) async {
     final mulai = (jamMulai * 60) + menitMulai;
     final selesai = mulai + paket.durasiMenit;
+    // Sesi harus selesai di hari yang sama supaya cek bentrok pemandu benar
+    if (selesai > 24 * 60) {
+      return 'Sesi ditolak! Durasi ${paket.durasiMenit} menit melewati tengah malam.';
+    }
     _sesiList.add(
       SesiTur(
         id: _genId('sesi'),
@@ -165,6 +174,7 @@ class WisataController extends ChangeNotifier {
       ),
     );
     await _simpan();
+    return null;
   }
 
   // ==================== MODUL 2: BOOKING & REFUND ====================
@@ -174,7 +184,7 @@ class WisataController extends ChangeNotifier {
     required int anak,
   }) {
     final totalOrang = dewasa + anak;
-    if (totalOrang <= 0) return 0;
+    if (dewasa < 0 || anak < 0 || totalOrang <= 0) return 0;
     final subtotal =
         (dewasa * hargaDewasa) + (anak * (hargaDewasa * 0.5)).round();
     return totalOrang >= 10 ? (subtotal * 0.9).round() : subtotal;
@@ -187,6 +197,7 @@ class WisataController extends ChangeNotifier {
     required int anak,
   }) async {
     if (namaPemesan.trim().isEmpty) return 'Nama pemesan wajib diisi';
+    if (dewasa < 0 || anak < 0) return 'Jumlah peserta tidak boleh minus';
     final totalOrang = dewasa + anak;
     if (totalOrang <= 0) return 'Minimal pesan untuk 1 orang';
 
@@ -194,6 +205,9 @@ class WisataController extends ChangeNotifier {
     if (idx == -1) return 'Sesi tur tidak ditemukan';
 
     final sesi = _sesiList[idx];
+    if (!sesi.waktuMulai.isAfter(DateTime.now())) {
+      return 'Booking ditolak! Sesi tanggal ${sesi.labelTanggal} sudah lewat.';
+    }
     if (totalOrang > sesi.sisaKuota) {
       return 'Booking ditolak! Sisa kuota sesi ini tinggal ${sesi.sisaKuota} orang.';
     }
@@ -312,12 +326,13 @@ class WisataController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> tambahUlasan({
+  Future<String?> tambahUlasan({
     required String namaWisatawan,
     required String namaPaket,
     required int rating,
     required String komentar,
   }) async {
+    if (namaWisatawan.trim().isEmpty) return 'Nama wisatawan wajib diisi';
     _ulasanList.insert(
       0,
       Ulasan(
@@ -329,6 +344,7 @@ class WisataController extends ChangeNotifier {
       ),
     );
     await _simpan();
+    return null;
   }
 
   Future<void> _simpan() async {

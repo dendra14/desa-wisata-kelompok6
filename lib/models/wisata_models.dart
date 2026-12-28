@@ -55,6 +55,15 @@ class SesiTur {
   String get labelJam => '${_fmt(jamMulaiMenit)} - ${_fmt(jamSelesaiMenit)}';
   String get labelTanggal => '${tanggal.day}/${tanggal.month}/${tanggal.year}';
 
+  // Tanggal sesi digabung dengan jam mulainya
+  DateTime get waktuMulai => DateTime(
+    tanggal.year,
+    tanggal.month,
+    tanggal.day,
+    jamMulaiMenit ~/ 60,
+    jamMulaiMenit % 60,
+  );
+
   static String _fmt(int totalMenit) {
     final j = (totalMenit ~/ 60).toString().padLeft(2, '0');
     final m = (totalMenit % 60).toString().padLeft(2, '0');
